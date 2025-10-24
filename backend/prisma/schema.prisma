@@ -1,0 +1,102 @@
+// Prisma 数据模型定义（PostgreSQL）
+// 请确保 .env 中配置 DATABASE_URL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  displayName  String
+  timezone     String   @default("Asia/Shanghai")
+  createdAt    DateTime @default(now())
+  lastLoginAt  DateTime?
+  preferences  Json?
+  tasks        Task[]
+  habits       Habit[]
+  syncOps      SyncOperation[]
+}
+
+model Task {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id])
+  title        String
+  description  String?
+  completed    Boolean  @default(false)
+  completedAt  DateTime?
+  dueDate      DateTime
+  priority     String   @default("medium") // low, medium, high
+  tags         String[] @default([])
+  archived     Boolean  @default(false)
+  color        String?  // 任务颜色标识
+  icon         String?  // 任务图标
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  syncVersion  Int      @default(0)
+
+  @@index([userId, dueDate, completed])
+  @@index([userId, archived])
+}
+
+model Habit {
+  id               String   @id @default(uuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id])
+  name             String
+  description      String?
+  frequency        String   // daily, weekly, custom
+  targetDays       Int[]    // 每周的目标天数（0=周日，6=周六）
+  startDate        DateTime
+  currentStreak    Int      @default(0)
+  longestStreak    Int      @default(0)
+  totalCompletions Int      @default(0)
+  lastCompletedAt  DateTime?
+  status           String   @default("active") // active, paused, archived
+  archived         Boolean  @default(false)
+  color            String?  // 习惯颜色标识
+  icon             String?  // 习惯图标
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  syncVersion      Int      @default(0)
+  completions      HabitCompletion[]
+
+  @@index([userId, startDate])
+  @@index([userId, archived, status])
+}
+
+model HabitCompletion {
+  id           String   @id @default(uuid())
+  habitId      String
+  userId       String
+  habit        Habit    @relation(fields: [habitId], references: [id])
+  completedAt  DateTime
+  completedDay DateTime // UTC 当天00:00（便于唯一约束）
+  notes        String?
+
+  @@index([habitId, completedAt])
+  @@unique([habitId, completedDay])
+}
+
+model SyncOperation {
+  id            String   @id @default(uuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id])
+  operationType String
+  entityType    String
+  entityId      String
+  payload       Json
+  timestamp     DateTime @default(now())
+  synced        Boolean  @default(false)
+  syncedAt      DateTime?
+  retryCount    Int      @default(0)
+
+  @@index([userId, synced, timestamp])
+}
